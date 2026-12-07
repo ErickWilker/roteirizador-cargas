@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Roteirizador de Cargas — Fardos de Fralda</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>🚚 Roteirizador de Cargas</h1>
+  <p>Montagem inteligente de cargas de fardos — o limite é o <strong>volume (m³)</strong>, sem estourar o baú e sem divergência de estoque.</p>
+</header>
+
+<nav class="tabs">
+  <button data-tab="painel" class="tab active">Painel</button>
+  <button data-tab="estoque" class="tab">Estoque</button>
+  <button data-tab="pedidos" class="tab">Pedidos</button>
+  <button data-tab="carga" class="tab">Montar Carga</button>
+  <button data-tab="historico" class="tab">Histórico</button>
+  <button data-tab="config" class="tab">Configurações</button>
+</nav>
+
+<main>
+  <!-- PAINEL -->
+  <section id="tab-painel" class="tabpage active">
+    <div class="kpis">
+      <div class="kpi"><span class="kpi-num" id="kpi-fardos">0</span><span>Fardos em estoque</span></div>
+      <div class="kpi"><span class="kpi-num" id="kpi-pedidos">0</span><span>Pedidos pendentes</span></div>
+      <div class="kpi"><span class="kpi-num" id="kpi-cargas">0</span><span>Cargas montadas</span></div>
+      <div class="kpi"><span class="kpi-num" id="kpi-ocupacao">0%</span><span>Ocupação média (m³)</span></div>
+    </div>
+    <div class="card">
+      <h2>Como funciona</h2>
+      <ol>
+        <li>Confira o <strong>estoque de fardos</strong> (ou importe a planilha em CSV).</li>
+        <li>Veja os <strong>pedidos divididos por estados (UF)</strong> e agrupados por rota (cidade/UF).</li>
+        <li>Em <strong>Montar Carga</strong>, escolha o tipo: <strong>Venda</strong> (selecione de 1 a 3 estados para a rota — no máximo 3 por carga) ou <strong>Transferência</strong> (destino é uma unidade/CD e os itens saem direto do estoque). Escolha o veículo (Truck, Carreta ou Bitrem Baú) e <strong>digite a capacidade do seu baú (m³ e kg)</strong>.</li>
+        <li>Na venda, o sistema <strong>sugere</strong> a composição — mas é o <strong>analista quem revisa, inclui/exclui pedidos e ajusta os fardos</strong>. Só então <strong>confirme</strong>: os fardos saem do estoque automaticamente. Sem divergência.</li>
+      </ol>
+      <div class="actions">
+        <button id="btn-modelo-estoque" class="btn secundario">⬇ Baixar modelo CSV de estoque</button>
+        <button id="btn-modelo-pedidos" class="btn secundario">⬇ Baixar modelo CSV de pedidos</button>
+        <button id="btn-exportar-estoque" class="btn">⬇ Exportar estoque atualizado (CSV)</button>
+        <button id="btn-apagar-exemplos" class="btn perigo">Apagar dados de exemplo</button>
+      </div>
+      <div class="importar">
+        <label>Importar planilha de estoque (CSV)
+          <input type="file" id="file-estoque" accept=".csv,text/csv">
+        </label>
+        <label>Importar planilha de pedidos (CSV)
+          <input type="file" id="file-pedidos" accept=".csv,text/csv">
+        </label>
+        <p id="import-msg" class="msg"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ESTOQUE -->
+  <section id="tab-estoque" class="tabpage">
+    <div class="card">
+      <h2>Cadastrar / editar fardo (SKU)</h2>
+      <form id="form-estoque" class="grid">
+        <input type="hidden" id="est-id">
+        <label>Código <input id="est-codigo" required placeholder="FRD-INF-M"></label>
+        <label>Descrição <input id="est-descricao" required placeholder="Fralda Infantil M — fardo"></label>
+        <label>Unidades por fardo <input id="est-un" type="number" min="1" step="1" required></label>
+        <label>Comprimento (cm) <input id="est-comp" type="number" min="1" step="0.1" required></label>
+        <label>Largura (cm) <input id="est-larg" type="number" min="1" step="0.1" required></label>
+        <label>Altura (cm) <input id="est-alt" type="number" min="1" step="0.1" required></label>
+        <label>Peso do fardo (kg) <input id="est-peso" type="number" min="0.01" step="0.01" required></label>
+        <label>Fardos em estoque <input id="est-qtd" type="number" min="0" step="1" required></label>
+        <button class="btn" type="submit">Salvar item</button>
+      </form>
+      <p class="msg" id="est-volume-preview"></p>
+    </div>
+    <div class="card">
+      <h2>Estoque atual</h2>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Código</th><th>Descrição</th><th>Un/fardo</th><th>Dimensões (cm)</th><th>Volume/fardo</th><th>Peso/fardo</th><th>Em estoque</th><th>Ações</th></tr></thead>
+        <tbody id="tbody-estoque"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- PEDIDOS -->
+  <section id="tab-pedidos" class="tabpage">
+    <div class="card">
+      <h2>Cadastrar pedido</h2>
+      <form id="form-pedido" class="grid">
+        <label>Número <input id="ped-numero" required placeholder="1001"></label>
+        <label>Cliente <input id="ped-cliente" required></label>
+        <label>Cidade <input id="ped-cidade" required></label>
+        <label>UF <input id="ped-uf" required maxlength="2" placeholder="MG"></label>
+        <label>Item (SKU) <select id="ped-sku" required></select></label>
+        <label>Qtd. de fardos <input id="ped-qtd" type="number" min="1" step="1" required></label>
+        <label>Prioridade
+          <select id="ped-prioridade"><option>Alta</option><option selected>Média</option><option>Baixa</option></select>
+        </label>
+        <button class="btn" type="submit">Adicionar pedido</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Pedidos por rota (planilha dividida por estados)</h2>
+      <div class="grid">
+        <label>Filtrar por estado (UF) <select id="filtro-uf"><option value="">Todos os estados (UF)</option></select></label>
+        <label>Filtrar rota <select id="filtro-rota"><option value="">Todas as rotas</option></select></label>
+      </div>
+      <div id="lista-pedidos"></div>
+    </div>
+  </section>
+
+  <!-- MONTAR CARGA -->
+  <section id="tab-carga" class="tabpage">
+    <div class="card">
+      <h2>Montar carga</h2>
+      <fieldset class="tipos">
+        <legend>Tipo de carga</legend>
+        <label class="tipo-opcao"><input type="radio" name="tipo-carga" value="venda" checked> <strong>🛒 Venda</strong> — monta a partir dos pedidos de clientes</label>
+        <label class="tipo-opcao"><input type="radio" name="tipo-carga" value="transferencia"> <strong>🔁 Transferência</strong> — saída direto do estoque para outra unidade/CD (sem pedidos)</label>
+      </fieldset>
+
+      <div id="painel-venda">
+        <h3>1) Estados da rota — no máximo 3</h3>
+        <p class="msg">A planilha vem dividida por estados. Selecione de <strong>1 a 3 UFs</strong> para compor a rota desta carga — a 4ª UF é bloqueada: uma carga pode juntar no máximo 3 estados.</p>
+        <div id="carga-ufs" class="ufs"></div>
+        <p id="carga-ufs-info" class="msg"></p>
+        <p id="carga-uf-msg" class="msg erro"></p>
+      </div>
+
+      <div id="painel-transf" class="oculto">
+        <h3>1) Destino da transferência</h3>
+        <label>Unidade / CD de destino <input id="transf-destino" placeholder="Ex.: CD Uberlândia"></label>
+        <p class="msg">Na transferência não há pedidos: na revisão abaixo, o analista seleciona os itens e as quantidades de fardos direto do estoque.</p>
+      </div>
+
+      <h3>2) Veículo e capacidade (você define o m³ e o kg)</h3>
+      <div class="grid">
+        <label>Veículo <select id="carga-veiculo"></select></label>
+        <label>Capacidade do baú (m³) <input id="carga-vol" type="number" min="0.1" step="0.1"></label>
+        <label>Capacidade de peso (kg) <input id="carga-peso" type="number" min="1" step="1"></label>
+        <button class="btn" id="btn-sugerir">✨ Sugerir composição</button>
+      </div>
+      <p class="msg">Você define a capacidade: os campos já vêm com o padrão do veículo escolhido, mas pode digitar o m³ e o peso reais do seu baú (ex.: sua carreta tem 92 m³). A sugestão usa os valores digitados aqui — e, ao confirmar a carga, eles viram o novo padrão daquele veículo. Na transferência, o botão de sugestão não é usado: a seleção é manual, direto do estoque.</p>
+      <p id="carga-cap-msg" class="msg erro"></p>
+
+      <div id="carga-resultado" class="oculto">
+        <div class="barras">
+          <div>
+            <div class="barra-label"><span>Ocupação do baú (volume)</span><strong id="txt-vol"></strong></div>
+            <div class="barra"><div id="barra-vol" class="preenchimento"></div></div>
+          </div>
+          <div>
+            <div class="barra-label"><span>Peso</span><strong id="txt-peso"></strong></div>
+            <div class="barra"><div id="barra-peso" class="preenchimento peso"></div></div>
+          </div>
+          <p id="txt-fardos" class="msg"></p>
+        </div>
+
+        <div id="revisao-venda">
+          <h3>3) Revisão do analista — a palavra final é sua 👤</h3>
+          <p class="msg">A sugestão automática só <strong>preenche</strong> a seleção. Nada é confirmado sem você revisar: inclua ou exclua cada pedido (empresa/cliente, cidade/UF, itens) e ajuste os fardos com + / −. O sistema valida estoque, volume e peso em tempo real — <strong>quem decide é o analista</strong>.</p>
+          <div class="tablewrap"><table>
+            <thead><tr><th>Incluir</th><th>Pedido</th><th>Empresa/Cliente</th><th>Cidade/UF</th><th>Item</th><th>Restante</th><th>Na carga</th><th>Volume</th><th>Peso</th><th>Ajuste</th></tr></thead>
+            <tbody id="tbody-carga"></tbody>
+          </table></div>
+        </div>
+
+        <div id="selecao-transf" class="oculto">
+          <h3>3) Seleção do analista — itens do estoque para transferir 👤</h3>
+          <p class="msg">Escolha os itens e as quantidades de fardos direto do estoque com + / −. Sem pedidos envolvidos: ao confirmar, a baixa no estoque acontece do mesmo jeito.</p>
+          <div class="tablewrap"><table>
+            <thead><tr><th>Item</th><th>Em estoque</th><th>Na transferência</th><th>Volume</th><th>Peso</th><th>Ajuste</th></tr></thead>
+            <tbody id="tbody-transf"></tbody>
+          </table></div>
+        </div>
+
+        <div id="fora-wrap">
+          <h3>O que ficou de fora — e por quê</h3>
+          <ul id="lista-fora"></ul>
+        </div>
+        <div class="actions">
+          <button class="btn grande" id="btn-confirmar">✅ Confirmar carga e dar baixa no estoque</button>
+          <p id="confirm-msg" class="msg"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- HISTÓRICO -->
+  <section id="tab-historico" class="tabpage">
+    <div class="card">
+      <h2>Cargas confirmadas</h2>
+      <div id="lista-historico"></div>
+    </div>
+  </section>
+
+  <!-- CONFIG -->
+  <section id="tab-config" class="tabpage">
+    <div class="card">
+      <h2>Veículos (capacidades editáveis)</h2>
+      <p class="msg">Valores padrão de referência. Ajuste para a frota real da empresa — fralda é leve e volumosa, por isso o volume (m³) costuma limitar antes do peso.</p>
+      <form id="form-config" class="grid">
+        <fieldset><legend>Carreta Baú</legend>
+          <label>Volume (m³) <input id="cfg-carreta-vol" type="number" min="1" step="0.1" required></label>
+          <label>Peso (kg) <input id="cfg-carreta-peso" type="number" min="1" step="1" required></label>
+        </fieldset>
+        <fieldset><legend>Bitrem Baú</legend>
+          <label>Volume (m³) <input id="cfg-bitrem-vol" type="number" min="1" step="0.1" required></label>
+          <label>Peso (kg) <input id="cfg-bitrem-peso" type="number" min="1" step="1" required></label>
+        </fieldset>
+        <fieldset><legend>Truck Baú</legend>
+          <label>Volume (m³) <input id="cfg-truck-vol" type="number" min="1" step="0.1" required></label>
+          <label>Peso (kg) <input id="cfg-truck-peso" type="number" min="1" step="1" required></label>
+        </fieldset>
+        <button class="btn" type="submit">Salvar configurações</button>
+      </form>
+      <p id="config-msg" class="msg"></p>
+    </div>
+  </section>
+</main>
+
+<footer><small>Demonstração standalone — simula a planilha e o estoque. Num cliente real, integraria com o ERP (ex.: Protheus).</small></footer>
+<script src="app.js"></script>
+</body>
+</html>
